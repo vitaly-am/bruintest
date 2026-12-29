@@ -1,0 +1,54 @@
+schema: v1
+name: orders
+label: Orders
+description: Revenue and order metrics
+
+source:
+  table: analytics.orders
+  connection: warehouse
+
+primary_key: order_id
+
+joins:
+  - name: customers
+    relationship: many_to_one
+    foreign_key: customer_id
+
+dimensions:
+  - name: order_date
+    type: time
+    granularities:
+      day: date_trunc('day', order_date)
+      month: date_trunc('month', order_date)
+  - name: country
+    type: string
+    checks:
+      - name: not_null
+      - name: accepted_values
+        value: [US, DE]
+  - name: status
+    type: string
+
+metrics:
+  - name: revenue
+    expression: sum(amount)
+    checks:
+      - name: positive
+  - name: order_count
+    expression: count(distinct order_id)
+  - name: avg_order_value
+    expression: "{revenue} / {order_count}"
+  - name: completed_revenue
+    expression: sum(amount)
+    filter: "status = 'completed'"
+
+segments:
+  - name: completed
+    filter: "status = 'completed'"
+
+checks:
+  - name: completed_revenue_matches_finance
+    query:
+      metrics: [revenue]
+      segments: [completed]
+    value: 730
